@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'widgets/today_usage_graph.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'services/db_service.dart';
+import 'widgets/onboarding_screen.dart';
+import 'widgets/home_screen.dart';
 
-void main() {
-  runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await DBService.init();
+  runApp(const ProviderScope(child: MyApp()));
 }
 
 class MyApp extends StatelessWidget {
@@ -11,62 +15,55 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
-      providers: [ChangeNotifierProvider(create: (_) => TodayUsageProvider())],
-      child: MaterialApp(
-        title: 'Data Usage Monitor',
-        theme: ThemeData(
-          // This is the theme of your application.
-          //
-          // TRY THIS: Try running your application with "flutter run". You'll see
-          // the application has a purple toolbar. Then, without quitting the app,
-          // try changing the seedColor in the colorScheme below to Colors.green
-          // and then invoke "hot reload" (save your changes or press the "hot
-          // reload" button in a Flutter-supported IDE, or press "r" if you used
-          // the command line to start the app).
-          //
-          // Notice that the counter didn't reset back to zero; the application
-          // state is not lost during the reload. To reset the state, use hot
-          // restart instead.
-          //
-          // This works for code too, not just values: Most code changes can be
-          // tested with just a hot reload.
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-        ),
-        darkTheme: ThemeData.dark(),
-        home: const MyHomePage(title: 'Data Usage Monitor'),
+    return MaterialApp(
+      title: 'Data Usage Monitor',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
+      darkTheme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: const Color(0xFF0F1720),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00E5C4)),
+      ),
+      home: const RootRouter(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  final String title;
+class RootRouter extends StatefulWidget {
+  const RootRouter({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<RootRouter> createState() => _RootRouterState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
+class _RootRouterState extends State<RootRouter> {
+  bool _seenOnboard = false;
+
   @override
   void initState() {
     super.initState();
-    // Load initial data
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TodayUsageProvider>().loadData();
+    _checkOnboarding();
+  }
+
+  void _checkOnboarding() {
+    final settings = DBService.getSettings();
+    setState(() {
+      // For now, check if user has set any settings (indicates they've used the app)
+      _seenOnboard = settings.dailyLimitBytes != null;
+    });
+  }
+
+  void _completeOnboarding() {
+    setState(() {
+      _seenOnboard = true;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(widget.title),
-      ),
-      body: const TodayUsageGraph(),
-    );
+    if (!_seenOnboard) {
+      return OnboardingScreen(onComplete: _completeOnboarding);
+    }
+    return const HomeScreen();
   }
 }
